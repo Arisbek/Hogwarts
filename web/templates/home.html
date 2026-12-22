@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block main %}
+<h1>Проверка листов</h1>
+{% if error %}<p class="alert" role="alert">{{ error }}</p>{% endif %}
+<form class="card" id="grade" action="/grade" method="post" enctype="multipart/form-data">
+  <h2>1. Ключ ответов</h2>
+  <div class="tabs" role="group" aria-label="Способ ввода ключа">
+    <button type="button" data-tab="file" aria-pressed="true">Файл с ключом</button>
+    <button type="button" data-tab="type" aria-pressed="false">Ввести вручную</button>
+  </div>
+  <div data-panel="file">
+    <label class="field">Ключ ответов, Excel или CSV<input type="file" name="key_file" accept=".xlsx,.csv"></label>
+    <p class="muted"><a href="/key-template.xlsx">Скачать пустой файл для ключа</a></p>
+  </div>
+  <div data-panel="type" hidden>
+    {% for b in blocks %}
+    <label class="field"><span>{{ b.name }} <em class="count">0 из 30</em></span>
+      <input class="letters" name="typed" data-options="{{ b.options }}" value="{{ typed[loop.index0] }}" autocomplete="off" spellcheck="false" placeholder="30 букв: {{ b.options }}"></label>
+    {% endfor %}
+  </div>
+  <h2>2. Фото листов</h2>
+  <label class="drop" id="drop"><strong>Выберите фото листов</strong>
+    <span class="muted">Лист целиком, прямо сверху, на тёмной ровной поверхности. Имя файла станет кодом ученика.</span>
+    <input type="file" name="photos" id="photos" accept="image/*" multiple></label>
+  <p class="muted" id="chosen"></p>
+  <button class="primary" id="start">Проверить</button>
+  <p class="muted">Ничего не сохраняется: результаты показываются только на следующей странице. Скачайте Excel, чтобы их сохранить.</p>
+</form>
+{% endblock %}
+{% block script %}
+<script>
+const tabs = [...document.querySelectorAll("[data-tab]")];
+const show = name => {
+  tabs.forEach(t => t.setAttribute("aria-pressed", t.dataset.tab === name));
+  document.querySelectorAll("[data-panel]").forEach(p => p.hidden = p.dataset.panel !== name);
+  if (name === "type") document.querySelector("[name=key_file]").value = "";
+};
+tabs.forEach(t => t.addEventListener("click", () => show(t.dataset.tab)));
+document.querySelectorAll(".letters").forEach(input => {
+  const update = () => {
+    const letters = input.value.toUpperCase().replaceAll("A", "А").replaceAll("B", "В").replace(/[^A-ZА-ЯЁ]/g, "");
+    const wrong = [...letters].some(c => !input.dataset.options.includes(c));
+    const count = input.closest("label").querySelector(".count");
+    count.textContent = wrong ? "допустимы только " + [...input.dataset.options].join(", ") : letters.length + " из 30";
+    count.className = "count " + (wrong || letters.length > 30 ? "bad" : letters.length === 30 ? "good" : "");
+  };
+  input.addEventListener("input", update);
+  update();
+  if (input.value) show("type");
+});
+const photos = document.getElementById("photos"), chosen = document.getElementById("chosen"), drop = document.getElementById("drop");
+const count = () => chosen.textContent = photos.files.length ? "Выбрано фото: " + photos.files.length : "";
+photos.addEventListener("change", count);
+["dragover", "dragleave", "drop"].forEach(type => drop.addEventListener(type, event => {
+  event.preventDefault();
+  drop.classList.toggle("over", type === "dragover");
+  if (type === "drop") { photos.files = event.dataTransfer.files; count(); }
+}));
+document.getElementById("grade").addEventListener("submit", () => {
+  const start = document.getElementById("start");
+  start.disabled = true; start.textContent = "Проверяется…";
+});
+</script>
+{% endblock %}

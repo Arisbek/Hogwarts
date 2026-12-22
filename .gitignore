@@ -1,2 +1,6 @@
 /alembic.ini
 /__pycache__
+__pycache__/
+.venv/
+data/
+.pytest_cache/

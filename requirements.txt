@@ -1,0 +1,9 @@
+opencv-python-headless
+numpy
+fastapi
+uvicorn
+python-multipart
+jinja2
+openpyxl
+pytest
+httpx

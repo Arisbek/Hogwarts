@@ -1,0 +1,26 @@
+{
+  "quality": {
+    "min_page_side_px": 1600,
+    "min_page_area": 0.2,
+    "max_side_ratio": 1.45,
+    "min_sharpness": 60,
+    "min_circles_found": 0.6,
+    "min_circles_in_column": 0.5
+  },
+  "binarize": {
+    "block_size": 81,
+    "offset": 14,
+    "noise_filter": 3
+  },
+  "fill": {
+    "disc": 0.5,
+    "threshold": 0.5
+  },
+  "shape": {
+    "window": 1.6,
+    "max_aspect": 1.23,
+    "circle_extent": [0.68, 0.87],
+    "circle_circularity": 0.81,
+    "square_extent": 0.87
+  }
+}

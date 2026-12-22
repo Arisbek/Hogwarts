@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{% block title %}Результаты{% endblock %}
+{% block main %}
+<p class="crumbs"><a href="/">Проверить другие листы</a></p>
+<div class="row"><h1>Результаты</h1>
+<span><a class="button" href="{{ xlsx }}" download="Результаты.xlsx">Скачать Excel</a> <a class="button" href="{{ csv }}" download="Результаты.csv">Скачать CSV</a></span></div>
+<p class="muted">Результаты не сохраняются. Скачайте Excel, прежде чем закрыть страницу.</p>
+<div class="scroll"><table>
+<thead><tr><th>Код</th>{% for b in blocks %}<th class="num">{{ b.short }}</th>{% endfor %}<th class="num">Всего</th><th class="num">Без ответа</th><th class="num">Не засчитано</th><th></th></tr></thead>
+<tbody>
+{% for r in rows %}
+{% if r.ok %}<tr><td><strong>{{ r.code }}</strong></td>
+{% for s in r.scores %}<td class="num">{{ s }}</td>{% endfor %}<td class="num total">{{ r.total }}</td><td class="num">{{ r.blank }}</td><td class="num">{{ r.rejected }}</td>
+<td><button type="button" class="link" data-open="{{ r.id }}">Открыть</button></td></tr>
+{% else %}<tr class="retake"><td><strong>{{ r.code }}</strong></td><td colspan="{{ blocks|length + 4 }}"><b>Переснять.</b> {{ r.problem }}</td></tr>{% endif %}
+{% endfor %}
+</tbody></table></div>
+<p class="muted">В каждом разделе максимум 30 баллов, всего 150.</p>
+{% for s in sheets %}{% set sheet = s.sheet %}{% set summary = s.summary %}
+<section class="sheet" id="{{ sheet.id }}" hidden>
+<h1>{{ sheet.code }}</h1>
+<section class="scores">
+  <div class="big"><b>{{ summary.total }}</b><span>из 150</span></div>
+  {% for v in summary.scores %}<div><b>{{ v }}</b><span>{{ blocks[loop.index0].short }}</span></div>{% endfor %}
+</section>
+<div class="legend"><span class="correct">Верно</span><span class="wrong">Неверно</span><span class="blank">Без ответа</span><span class="rejected">Не засчитано</span></div>
+<div class="split">
+<section>
+  <div class="tabs" role="group" aria-label="Этап обработки">
+    <button type="button" data-view="page" aria-pressed="true">Результат</button>
+    <button type="button" data-view="photo" aria-pressed="false">1. Фото и углы</button>
+    <button type="button" data-view="plain" aria-pressed="false">2. Выровнено</button>
+    <button type="button" data-view="ink" aria-pressed="false">3. Чёрно-белое</button>
+  </div>
+  <div class="paper cut" style="--cut:{{ (-100 * cut / page[0])|round(2) }}%"><img class="view" src="{{ sheet.images.page }}" alt="Лист ответов {{ sheet.code }}"
+    data-page="{{ sheet.images.page }}" data-photo="{{ sheet.images.photo }}" data-ink="{{ sheet.images.ink }}">
+  <svg class="overlay" viewBox="0 {{ cut }} {{ page[0] }} {{ page[1] - cut }}">
+  {% for i in s["items"] %}{% set x0 = i.centers[0][0] - 30 %}
+  <g class="q {{ i.color }}" data-q="{{ i.index }}"><rect x="{{ x0 }}" y="{{ i.centers[0][1] - 21 }}" width="{{ i.centers[-1][0] - x0 + 30 }}" height="42" rx="10"/>
+  {% for c in i.centers %}{% if i.options[loop.index0] == i.right %}<circle cx="{{ c[0] }}" cy="{{ c[1] }}" r="{{ radius + 6 }}"/>{% endif %}{% endfor %}</g>
+  {% endfor %}</svg></div>
+  <p class="muted hint">Обведён правильный ответ. Нажмите на вопрос, чтобы увидеть измерения.</p>
+</section>
+<aside>
+  <section class="card detail"><h2>Вопрос</h2><p class="muted">Выберите вопрос на листе или в списке ниже.</p></section>
+  <h2>Не засчитано: {{ summary.rejected }}</h2>
+  <ul class="problems">
+  {% for i in s["items"] if i.state == "rejected" %}
+  <li><button type="button" data-q="{{ i.index }}"><img class="crop" data-q="{{ i.index }}" alt=""><span><strong>{{ i.block }}, № {{ i.number }}</strong>{{ i.reason }}</span></button></li>
+  {% else %}<li class="muted">Все отметки поставлены по правилам.</li>{% endfor %}
+  </ul>
+</aside>
+</div>
+<script type="application/json" class="items">{{ s["items"]|tojson }}</script>
+</section>
+{% endfor %}
+{% endblock %}
+{% block script %}
+<script>
+const names = {empty: "пусто", circle: "круг", square: "квадрат", unrecognized: "не распознано"};
+const states = {correct: "Верно", wrong: "Неверно", blank: "Без ответа", rejected: "Не засчитано"};
+const hints = {photo: "Найден контур листа А4 и четыре его угла. Имя ученика закрыто.", plain: "Перспектива исправлена по четырём углам. Каждый кружок стоит на известном месте.", ink: "Адаптивный порог и фильтр шума 3×3. По этому изображению измеряется заполнение."};
+const element = (tag, text, className) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (className) e.className = className; return e; };
+const setup = section => {
+  const items = JSON.parse(section.querySelector(".items").textContent);
+  const view = section.querySelector(".view"), overlay = section.querySelector(".overlay"), detail = section.querySelector(".detail"), hint = section.querySelector(".hint");
+  const first = hint.textContent, page = new Image();
+  const crop = index => {
+    const k = page.naturalWidth / {{ page[0] }}, c = items[index].centers, x0 = Math.max(0, c[0][0] - 32), x1 = c[c.length - 1][0] + 32;
+    const y = c.reduce((sum, p) => sum + p[1], 0) / c.length, canvas = element("canvas");
+    canvas.width = x1 - x0; canvas.height = 52;
+    canvas.getContext("2d").drawImage(page, x0 * k, (y - 26) * k, canvas.width * k, 52 * k, 0, 0, canvas.width, 52);
+    return canvas.toDataURL("image/jpeg");
+  };
+  page.onload = () => section.querySelectorAll("img.crop").forEach(img => img.src = crop(+img.dataset.q));
+  page.src = view.dataset.page;
+  section.querySelectorAll("[data-view]").forEach(button => button.addEventListener("click", () => {
+    section.querySelectorAll("[data-view]").forEach(b => b.setAttribute("aria-pressed", b === button));
+    const name = button.dataset.view;
+    view.src = view.dataset[name === "plain" ? "page" : name];
+    overlay.style.display = name === "page" ? "" : "none";
+    view.parentElement.classList.toggle("cut", name !== "photo");
+    hint.textContent = hints[name] || first;
+  }));
+  const open = index => {
+    const q = items[index], image = element("img"), table = element("table"), head = element("tr");
+    section.querySelectorAll(".chosen").forEach(e => e.classList.remove("chosen"));
+    section.querySelectorAll(`[data-q="${index}"]`).forEach(e => { if (!e.classList.contains("crop")) e.classList.add("chosen"); });
+    image.src = crop(index); image.className = "zoom"; image.alt = "";
+    ["", "Заполнение", "Фигура", "Прямоуг.", "Округл."].forEach(t => head.append(element("th", t)));
+    table.append(head);
+    [...q.options].forEach((letter, i) => {
+      const row = element("tr"), s = q.shapes[i];
+      [letter, Math.round(q.fills[i] * 100) + "%", names[q.marks[i]], s ? s.extent.toFixed(2) : "", s ? s.circularity.toFixed(2) : ""].forEach(t => row.append(element("td", t)));
+      if (q.marks[i] !== "empty") row.className = "marked";
+      table.append(row);
+    });
+    const result = element("p", states[q.color] + (q.answer ? `. Ответ ${q.answer}, ключ ${q.right}` : `. Ключ ${q.right}`), "verdict " + q.color);
+    const reason = element("p", q.state === "blank" ? "" : q.reason, "muted");
+    detail.replaceChildren(element("h2", `${q.block}, № ${q.number}`), image, result, reason, table);
+  };
+  section.querySelectorAll("[data-q]").forEach(e => { if (!e.classList.contains("crop")) e.addEventListener("click", () => open(+e.dataset.q)); });
+};
+document.querySelectorAll(".sheet").forEach(setup);
+document.querySelectorAll("[data-open]").forEach(button => button.addEventListener("click", () => {
+  document.querySelectorAll(".sheet").forEach(s => s.hidden = s.id !== button.dataset.open);
+  document.getElementById(button.dataset.open).scrollIntoView({behavior: "smooth"});
+}));
+</script>
+{% endblock %}
